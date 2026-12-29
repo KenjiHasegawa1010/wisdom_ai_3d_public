@@ -14,6 +14,7 @@ type Model={id:string;name?:string;context?:number;free?:boolean;pricing?:Record
 type Provider={id:string;status:string;models?:Model[];setup_key?:string|null;issue?:string};
 type Msg={role:string;content:string;provider?:string;model?:string;elapsed_seconds?:number|null;complete?:boolean;truncated?:boolean;sources?:WebSource[]};
 type Conv={id:string;title:string};
+type VoiceSession={input:UILanguage;answer:UILanguage};
 type Job={id:string;messages:Msg[];started:number;controller:AbortController;cancelled?:boolean};
 const API=process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8001";
 const serviceNames:Record<string,string>={ollama:"Ollama",openrouter:"OpenRouter",groq:"Groq",openai:"OpenAI",anthropic:"Anthropic",gemini:"Google Gemini",sakana:"Sakana AI"};
@@ -39,7 +40,22 @@ export default function Home(){
  const [messages,setMessages]=useState<Msg[]>([]),[draft,setDraft]=useState("");
  const voice=useVoiceDialogue(text=>setDraft(d=>(d.trimEnd()+(d?" ":"")+text).slice(0,12000)));
  const [dialogueStyle,setDialogueStyle]=useState<"conversation"|"detailed">("detailed");
- const speechLang=dialogueLanguage("",answerLang,lang);
+ // WISDOM_SPOKEN_LANGUAGE_INDEPENDENT: the microphone follows the interface, never the answer language.
+ const [voiceInput,setVoiceInput]=useState<UILanguage|"follow">("follow");
+ const speechLang=voiceInput==="follow"?lang:voiceInput;
+ const interfaceLabel=LANGUAGE_OPTIONS.find(([id])=>id===lang)?.[1]||lang;
+ useEffect(()=>{
+  const frame=requestAnimationFrame(()=>{try{const value=localStorage.getItem("wisdom-ai-spoken-language-v1");if(value==="follow"||isLanguage(value))setVoiceInput(value);}catch{}});
+  return ()=>cancelAnimationFrame(frame);
+ },[]);
+ function chooseVoiceInput(value:string){
+  if(value!=="follow"&&!isLanguage(value))return;
+  setVoiceInput(value);try{localStorage.setItem("wisdom-ai-spoken-language-v1",value);}catch{}
+ }
+ const [liveVoice,setLiveVoice]=useState(false);
+ const liveSession=useRef<VoiceSession|null>(null);
+ const liveTimer=useRef<number|null>(null);
+ const sendVoiceTurn=useRef<(value:string,session:VoiceSession)=>void>(()=>{});
 
  const [tone,setTone]=useState<Tone>("balanced");
  const [webConfigured,setWebConfigured]=useState(false);
@@ -76,6 +92,25 @@ export default function Home(){
  const [deletingId,setDeletingId]=useState<string|null>(null);
  const end=useRef<HTMLDivElement>(null);
  const composerInput=useRef<HTMLTextAreaElement>(null);
+ // WISDOM_3D_TOPIC_STAGE_ALIGNMENT: measure the real stage top as room controls resize.
+ const dialogueLayout=useRef<HTMLDivElement>(null);
+ useEffect(()=>{
+  const layout=dialogueLayout.current;
+  if(view!=="chat"||roomPrefs.presentation!=="room"||!layout)return;
+  const stage=layout.querySelector<HTMLElement>(".room-stage");
+  const scroll=layout.querySelector<HTMLElement>(".dialogue-scroll");
+  if(!stage||!scroll)return;
+  const update=()=>{
+   const offset=Math.max(0,stage.getBoundingClientRect().top-scroll.getBoundingClientRect().top);
+   layout.style.setProperty("--wisdom-stage-top",offset+"px");
+  };
+  const observer=new ResizeObserver(update);
+  observer.observe(stage);observer.observe(scroll);
+  for(const sibling of stage.parentElement?.children||[]){observer.observe(sibling);}
+  window.addEventListener("resize",update);
+  update();
+  return ()=>{observer.disconnect();window.removeEventListener("resize",update);layout.style.removeProperty("--wisdom-stage-top");};
+ },[view,roomPrefs.presentation]);
  const jobs=useRef(new Map<string,Job>());
  const [runningIds,setRunningIds]=useState<string[]>([]);
  const active=useRef<string|null>(null);
@@ -193,18 +228,18 @@ export default function Home(){
  },[busy]);
  const answerCount=messages.filter(m=>m.role==="assistant"&&m.complete!==false&&m.content.trim()).length;
  function save(v:Record<string,string>){void api("/settings",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(v)}).catch(()=>setError(t.errorGeneric));}
- function chooseProvider(p:string){setUsePersonalKnowledge(false);const next=p==="openrouter"?"openrouter/free":p==="ollama"?(providers.find(row=>row.id==="ollama")?.models?.[0]?.id||"gpt-oss:latest"):"";setProvider(p);setModel(next);save({provider:p,model:next});}
+ function chooseProvider(p:string){endLiveVoice();setUsePersonalKnowledge(false);const next=p==="openrouter"?"openrouter/free":p==="ollama"?(providers.find(row=>row.id==="ollama")?.models?.[0]?.id||"gpt-oss:latest"):"";setProvider(p);setModel(next);save({provider:p,model:next});}
  function openSettings(){
   if(window.matchMedia("(max-width:1100px)").matches)setSettingsOpen(true);
   else setRightCollapsed(false);
  }
  function fresh(){
-  voice.stop();
+  endLiveVoice();
   navigation.current++;active.current=null;setLoading(false);
   setCid(null);setMessages([]);setDraft("");setBusy(false);setElapsed(0);setView("chat");setError("");
  }
  async function open(id:string){
-  voice.stop();
+  endLiveVoice();
   const ticket=++navigation.current;
   const job=jobs.current.get(id);
   active.current=id;setCid(id);setView("chat");setError("");setDraft("");
@@ -242,13 +277,43 @@ export default function Home(){
    }
   }catch{setCheckFailed(true);setProvidersLoaded(false);}finally{setChecking(false);}
  }
- async function navigate(v:string){voice.stop();voice.changeAuto(false);navigation.current++;active.current=null;setLoading(false);setBusy(false);setView(v);setError("");setItems([]);if(v==="usage"||v==="knowledge"){try{setItems(await (await api("/"+v)).json());}catch{setError(t.errorGeneric);}}}
+ async function navigate(v:string){endLiveVoice();voice.changeAuto(false);navigation.current++;active.current=null;setLoading(false);setBusy(false);setView(v);setError("");setItems([]);if(v==="usage"||v==="knowledge"){try{setItems(await (await api("/"+v)).json());}catch{setError(t.errorGeneric);}}}
+ // WISDOM_NATURAL_VOICE_V1: explicit session, never enabled on reload.
+ function endLiveVoice(){
+  liveSession.current=null;if(liveTimer.current!==null){window.clearTimeout(liveTimer.current);liveTimer.current=null;}
+  setLiveVoice(false);voice.stop();
+ }
+ function nextVoiceTurn(session:VoiceSession){
+  if(liveSession.current!==session||document.visibilityState!=="visible"){endLiveVoice();return;}
+  voice.listen(session.input,(text,ok)=>{
+   if(liveSession.current!==session)return;
+   if(!ok||document.visibilityState!=="visible"){if(text.trim()&&document.visibilityState==="visible")setDraft(d=>(d.trimEnd()+(d?" ":"")+text).slice(0,12000));endLiveVoice();return;}
+   sendVoiceTurn.current(text,session);
+  });
+ }
+ function beginLiveVoice(){
+  if(liveSession.current){endLiveVoice();return;}
+  if(busy||loading||!chatReady||draft.trim()||!voice.supported||document.visibilityState!=="visible")return;
+  if(!window.confirm(say("音声対話を開始しますか？認識した発話は選択中のAIに自動送信され、読み上げ後に次の聞き取りを開始します。ブラウザーが外部の音声認識サービスを使用する場合があります。いつでも音声対話を終了できます。","Start a voice conversation? Recognized turns are sent automatically to your selected AI, and the microphone resumes after each reply. Your browser may use an online speech recognition service. You can stop the session at any time.")))return;
+  const session:VoiceSession={input:speechLang,answer:answerLang==="auto"?speechLang:answerLang};
+  liveSession.current=session;setLiveVoice(true);nextVoiceTurn(session);
+ }
+ useEffect(()=>{
+  const hidden=()=>{if(document.visibilityState!=="visible"&&liveSession.current)endLiveVoice();};
+  const escape=(e:KeyboardEvent)=>{if(e.key==="Escape"&&liveSession.current)endLiveVoice();};
+  document.addEventListener("visibilitychange",hidden);window.addEventListener("keydown",escape);
+  return ()=>{document.removeEventListener("visibilitychange",hidden);window.removeEventListener("keydown",escape);liveSession.current=null;if(liveTimer.current!==null)window.clearTimeout(liveTimer.current);};
+  // The controls use stable refs; these listeners never depend on the current conversation.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+ },[]);
  function send(e:FormEvent){e.preventDefault();void sendContent(draft);}
- async function sendContent(value:string,continuation=false){
-  const content=value.trim();if(!content||busy||loading||deletingId!==null||!chatReady)return;
+ async function sendContent(value:string,continuation=false,session?:VoiceSession){
+  const content=value.trim();if(!content||busy||loading||deletingId!==null||!chatReady){if(session&&liveSession.current===session)endLiveVoice();return;}
+  if(session&&(liveSession.current!==session||document.visibilityState!=="visible"))return;
+  if(!session&&liveSession.current)endLiveVoice();
   if(continuation&&(!cid||!messages.at(-1)?.truncated))return;
   const key=cid||"pending-"+crypto.randomUUID();
-  if(jobs.current.has(key))return;
+  if(jobs.current.has(key)){if(session&&liveSession.current===session)endLiveVoice();return;}
   voice.stop();
   navigation.current++;
   const nextMessages=continuation
@@ -259,7 +324,7 @@ export default function Home(){
   setError("");if(!continuation)setDraft("");setBusy(true);setElapsed(0);setMessages(job.messages);
   const publish=()=>{if(active.current===job.id){setMessages([...job.messages]);}};
   try{
-   const r=await api("/chat",{method:"POST",signal:job.controller.signal,headers:{"Content-Type":"application/json"},body:JSON.stringify({conversation_id:cid,content,provider,model,mode,tone,answer_language:answerLang,web_search:continuation?false:webSearch,personal_knowledge:usePersonalKnowledge,continue_response:continuation,dialogue_style:roomPrefs.presentation==="room"?dialogueStyle:"detailed"})});
+   const r=await api("/chat",{method:"POST",signal:job.controller.signal,headers:{"Content-Type":"application/json"},body:JSON.stringify({conversation_id:cid,content,provider,model,mode,tone,answer_language:session?session.answer:answerLang,web_search:continuation?false:webSearch,personal_knowledge:usePersonalKnowledge,continue_response:continuation,dialogue_style:session?"conversation":roomPrefs.presentation==="room"?dialogueStyle:"detailed"})});
    const reader=r.body!.getReader(), decoder=new TextDecoder();let buffer="";let completed=false;
    while(true){
     const {value,done}=await reader.read();if(done)break;
@@ -286,11 +351,19 @@ export default function Home(){
     }
    }
    if(!completed)throw Error("Incomplete response");
-   if(active.current===job.id&&roomPrefs.presentation==="room"&&!job.messages.at(-1)?.truncated){
+   if(active.current===job.id&&!job.messages.at(-1)?.truncated){
     const text=job.messages.at(-1)?.content||"";
-    if(text)voice.autoRead(text,dialogueLanguage(text,answerLang,lang));
-   }
+    if(session&&liveSession.current===session){
+     if(!text||document.visibilityState!=="visible"){endLiveVoice();}
+     else voice.speak(text,session.answer,ok=>{
+      if(liveSession.current!==session)return;
+      if(!ok){endLiveVoice();return;}
+      liveTimer.current=window.setTimeout(()=>{liveTimer.current=null;if(liveSession.current===session)nextVoiceTurn(session);},400);
+     });
+    }else if(!session&&text)voice.autoRead(text,dialogueLanguage(text,answerLang,lang));
+   }else if(session&&liveSession.current===session)endLiveVoice();
   }catch(err){
+   if(session&&liveSession.current===session)endLiveVoice();
    if(job.cancelled)return;
    failures.current.add(job.id);
    if(active.current===job.id){
@@ -305,27 +378,51 @@ export default function Home(){
    if(!job.cancelled)void refresh().catch(()=>{});
   }
  }
+ useEffect(()=>{
+  sendVoiceTurn.current=(text,session)=>{if(liveSession.current!==session)return;if(busy||loading||deletingId!==null||!chatReady||view!=="chat"){endLiveVoice();return;}void sendContent(text,false,session);};
+ });
   async function find(){try{setItems(await (await api("/knowledge?q="+encodeURIComponent(query))).json());}catch{setError(t.errorGeneric);}}
  const nav=[["chat",t.chat],["usage",t.usage],["settings",t.settings],["knowledge",t.knowledge],["personal",pkText(lang,0)]];
 
 
  const composer=<form onSubmit={send} className="composer">
-      <textarea dir="auto" ref={composerInput} onKeyDown={e=>{if(e.key==="Enter"&&(e.ctrlKey||e.metaKey)&&!e.nativeEvent.isComposing){e.preventDefault();if(!busy&&!loading&&chatReady&&draft.trim())void sendContent(draft);}}} aria-label={t.composerLabel} value={draft} maxLength={12000} onChange={e=>setDraft(e.target.value)} placeholder={t.placeholder} rows={roomPrefs.presentation==="room"?2:3}/>
-      {roomPrefs.presentation==="room"&&voice.interim&&<p className="voice-interim" role="status">{say("聞き取り中：","Listening: ")}{voice.interim}</p>}
+      <textarea dir="auto" ref={composerInput} readOnly={liveVoice} onKeyDown={e=>{if(e.key==="Enter"&&(e.ctrlKey||e.metaKey)&&!e.nativeEvent.isComposing){e.preventDefault();if(!busy&&!loading&&chatReady&&draft.trim())void sendContent(draft);}}} aria-label={t.composerLabel} value={draft} maxLength={12000} onChange={e=>setDraft(e.target.value)} placeholder={t.placeholder} rows={roomPrefs.presentation==="room"?2:3}/>
+      {voice.interim&&<p className="voice-interim" role="status">{say("聞き取り中：","Listening: ")}{voice.interim}</p>}
       <div className="composer-bottom">
-       {roomPrefs.presentation==="room"&&<button type="button" className="voice-mic" title={say("ブラウザーの音声認識サービスを使用します（外部送信の場合あり）","Browser speech recognition may use an external service")} disabled={busy||!voice.supported} aria-pressed={voice.phase==="listening"} onClick={()=>voice.phase==="listening"?voice.finishListening():voice.listen(speechLang)}>{voice.phase==="listening"?say("■ 入力終了","■ Finish voice input"):say("🎙 音声入力","🎙 Speak")}</button>}
+       {<button type="button" className="voice-mic" title={say("ブラウザーの音声認識サービスを使用します（外部送信の場合あり）","Browser speech recognition may use an external service")} disabled={busy||liveVoice||!voice.supported} aria-pressed={voice.phase==="listening"&&!liveVoice} onClick={()=>voice.phase==="listening"?voice.finishListening():voice.listen(speechLang)}>{voice.phase==="listening"?say("■ 入力終了","■ Finish voice input"):say("🎙 音声入力","🎙 Speak")}</button>}
        <small className="send-hint">{translateUI(lang,"Ctrl / ⌘ + Enter で送信","Ctrl / ⌘ + Enter to send")}</small>
-       <button className="send" disabled={busy||loading||!chatReady||!draft.trim()}>{busy?t.thinking:t.send} ↗</button>
+       <button className="send" disabled={busy||loading||liveVoice||!chatReady||!draft.trim()}>{busy?t.thinking:t.send} ↗</button>
       </div>
 
      </form>;
+ const voiceHub=<section className={"voice-hub"+(liveVoice?" voice-hub-active":"")} aria-label={say("音声対話","Voice conversation")}>
+       <div className="natural-voice-row">
+        <button type="button" className={"natural-voice-start"+(liveVoice?" active":"")} aria-pressed={liveVoice} disabled={!liveVoice&&(busy||loading||!chatReady||!!draft.trim()||!voice.supported)} onClick={beginLiveVoice}>
+         <span className="voice-start-icon" aria-hidden="true">{liveVoice?<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>:<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 10v1a7 7 0 0 0 14 0v-1M12 18v3m-3 0h6"/></svg>}</span> {liveVoice?say("音声対話を終了","End voice conversation"):say("音声対話を開始","Start voice conversation")}
+        </button>
+        <label className="natural-voice-language"><span>{say("話す言語","Spoken language")}</span><select aria-label={say("話す言語","Spoken language")} value={voiceInput} disabled={liveVoice||voice.phase!=="idle"||busy} onChange={e=>chooseVoiceInput(e.target.value)}><option value="follow">{say("画面の言語に合わせる","Follow interface language")} ({interfaceLabel})</option>{[...LANGUAGE_OPTIONS.filter(([id])=>id!=="ja"),...LANGUAGE_OPTIONS.filter(([id])=>id==="ja")].map(([id,label])=><option key={id} value={id} lang={id} dir={id==="ar"?"rtl":"ltr"}>{label}</option>)}</select></label>
+        <div className="live-voice-controls">
+        <button type="button" aria-pressed={voice.auto} disabled={liveVoice} onClick={()=>voice.changeAuto(!voice.auto)}>{voice.auto?say("🔊 自動読み上げ ON","🔊 Auto voice ON"):say("🔈 自動読み上げ OFF","🔈 Auto voice OFF")}</button>
+        <button type="button" disabled={liveVoice||busy||messages.at(-1)?.role!=="assistant"||!messages.at(-1)?.content} onClick={()=>{const text=messages.at(-1)?.content||"";voice.speak(text,dialogueLanguage(text,answerLang,lang));}}>{say("回答を聞く","Listen to reply")}</button>
+        {liveVoice&&voice.phase==="listening"&&<button type="button" onClick={voice.finishListening}>{say("発話を確定","Finish speaking")}</button>}
+        <button type="button" disabled={!liveVoice&&voice.phase==="idle"} onClick={endLiveVoice}>{say("■ 音声停止","■ Stop audio")}</button>
+        </div>
+       </div>
+       <div className="voice-hub-note">
+       <p className="voice-mic-disclosure">{say("音声入力はブラウザーの認識サービスを使用する場合があります。","Voice input may use your browser’s online recognition service.")}</p>
+       <details className="voice-privacy-details"><summary>{say("音声の取り扱い","Voice privacy")}</summary><p className="voice-privacy">{say("マイクは音声入力または明示的な音声対話の開始時に使用します。通常入力は確認後に送信。音声対話中は発話を自動送信し、回答の読み上げ後に聞き取りを再開します。停止・画面非表示・エラーで終了。ブラウザーが外部の音声認識サービスを使う場合があります。読み上げは端末内音声のみです。","The microphone starts only on explicit input or voice conversation. Dictation requires review; during an active voice conversation, recognized turns are sent automatically and the mic resumes after playback. Stop, hide the page, or encounter an error to end. Browser recognition may use an online service. Playback uses local voices only.")}</p></details>
+       </div>
+       {liveVoice&&<p className="natural-voice-status" role="status">{busy?say("メンターの回答を待っています","Waiting for the mentor"):voice.phase==="speaking"?say("メンターが話しています","Mentor is speaking"):say("発話後、約2秒の無音で送信します。Escで終了。","After a pause of about 2 seconds, the turn sends. Esc to stop.")}</p>}
+       {!voice.supported&&<p className="voice-notice">{say("このブラウザーの音声認識は利用できません。文字入力は引き続き使えます。","Speech recognition is not supported here. You can still type.")}</p>}
+       {voice.notice&&<p role="status" className="voice-notice">{voice.notice==="noVoice"?say("選択した言語の端末内音声が見つかりません。OSの音声設定を確認してください。","No local voice for this language. Check OS speech settings."):voice.notice==="unconfirmed"||voice.notice==="recognitionTimeout"?say("取得済みの文字を入力欄に残しました。確認してから送信してください。","Available text was kept as a draft. Review it before sending."):voice.notice==="permission"?say("マイクの利用が許可されていません。ブラウザーの権限を確認してください。","Microphone permission was denied. Check browser permissions."):say("音声機能を使えませんでした。文字入力は使えます。","Voice is unavailable. You can still type.")}</p>}
+     </section>;
  return <div className="app-shell">
   <header className="topbar">
    <div className="brand"><Image className="brand-icon" src="/wisdom-mark.png" width={40} height={40} alt="" priority/><div className="brand-wordmark"><strong>WISDOM AI</strong><small>{t.brandLine}</small></div></div>
    <div className="topbar-summary">{t.philosophy}</div>
    <div className="header-actions">
-    <div className="switch-group"><span id="ui-language-label">{t.language}</span><select id="ui-language-select" className="language-select" aria-labelledby="ui-language-label" value={lang} onChange={e=>{const l=e.target.value;if(isLanguage(l)){setLang(l);save({language:l});}}}>{LANGUAGE_OPTIONS.map(([id,label])=><option key={id} value={id} lang={id} dir={id==="ar"?"rtl":"ltr"}>{label}</option>)}</select></div>
-    <div className="switch-group"><span id="answer-language-label">{t.answer}</span><select id="answer-language-select" className="language-select" aria-labelledby="answer-language-label" title={t.auto} value={answerLang} onChange={e=>{const l=e.target.value;if(isAnswerLanguage(l)){setAnswerLang(l);save({answer_language:l});}}}><option value="auto">{t.autoLanguage}</option>{LANGUAGE_OPTIONS.map(([id,label])=><option key={id} value={id} lang={id} dir={id==="ar"?"rtl":"ltr"}>{label}</option>)}</select></div>
+    <div className="switch-group"><span id="ui-language-label">{t.language}</span><select id="ui-language-select" className="language-select" aria-labelledby="ui-language-label" value={lang} onChange={e=>{const l=e.target.value;if(isLanguage(l)){endLiveVoice();setLang(l);save({language:l});}}}>{[...LANGUAGE_OPTIONS.filter(([id])=>id!=="ja"),...LANGUAGE_OPTIONS.filter(([id])=>id==="ja")].map(([id,label])=><option key={id} value={id} lang={id} dir={id==="ar"?"rtl":"ltr"}>{label}</option>)}</select></div>
+    <div className="switch-group"><span id="answer-language-label">{t.answer}</span><select id="answer-language-select" className="language-select" aria-labelledby="answer-language-label" title={t.auto} value={answerLang} onChange={e=>{const l=e.target.value;if(isAnswerLanguage(l)){endLiveVoice();setAnswerLang(l);save({answer_language:l});}}}><option value="auto">{t.autoLanguage}</option>{[...LANGUAGE_OPTIONS.filter(([id])=>id!=="ja"),...LANGUAGE_OPTIONS.filter(([id])=>id==="ja")].map(([id,label])=><option key={id} value={id} lang={id} dir={id==="ar"?"rtl":"ltr"}>{label}</option>)}</select></div>
     <button className="new top-new" onClick={fresh}>＋ {t.newChat}</button>
     </div>
   </header>
@@ -359,19 +456,11 @@ export default function Home(){
    <main>
     {error&&<div role="alert" className="error">{error}</div>}
     {view==="chat"?<section className={"chat"+(roomPrefs.presentation==="room"?" immersive":"")}>
-     <div className="dialogue-top"><div><span className="dialogue-kicker">WISDOM AI · {say("思考の対話","DIALOGUE")}</span><strong>{say("自分の問いと向き合う","Make room for your thoughts")}</strong></div><div className="dialogue-toggle" role="group" aria-label={say("対話画面の切り替え","Dialogue view")}><button type="button" aria-pressed={roomPrefs.presentation==="room"} onClick={()=>changeRoomPrefs({...roomPrefs,presentation:"room"})}>{say("3D対話","3D dialogue")}</button><button type="button" aria-pressed={roomPrefs.presentation==="chat"} onClick={()=>{voice.stop();voice.changeAuto(false);changeRoomPrefs({...roomPrefs,presentation:"chat"});}}>{say("通常チャット","Classic chat")}</button></div></div>
-     <div className={"dialogue-layout"+(roomPrefs.presentation==="room"?" with-room":"")}>
-      {roomPrefs.presentation==="room"&&<MentorRoom lang={lang} prefs={roomPrefs} onChange={changeRoomPrefs} busy={busy} lastSpeaker={messages.at(-1)?.role==="assistant"?"assistant":messages.at(-1)?.role==="user"?"user":null} lastText={messages.at(-1)?.content||""} onQuestion={()=>composerInput.current?.focus()} voicePhase={voice.phase} dialogueStyle={dialogueStyle} onDialogueStyle={setDialogueStyle}>
-       <p className="voice-mic-disclosure">{say("音声入力はブラウザーの認識サービスを使用する場合があります。","Voice input may use your browser’s online recognition service.")}</p>
-       <div className="live-voice-controls">
-        <button type="button" aria-pressed={voice.auto} onClick={()=>voice.changeAuto(!voice.auto)}>{voice.auto?say("🔊 自動読み上げ ON","🔊 Auto voice ON"):say("🔈 自動読み上げ OFF","🔈 Auto voice OFF")}</button>
-        <button type="button" disabled={busy||messages.at(-1)?.role!=="assistant"||!messages.at(-1)?.content} onClick={()=>{const text=messages.at(-1)?.content||"";voice.speak(text,dialogueLanguage(text,answerLang,lang));}}>{say("回答を聞く","Listen to reply")}</button>
-        <button type="button" disabled={voice.phase==="idle"} onClick={voice.stop}>{say("■ 音声停止","■ Stop audio")}</button>
-       </div>
+     <div className="dialogue-top"><div><span className="dialogue-kicker">WISDOM AI · {say("思考の対話","DIALOGUE")}</span><strong>{say("自分の問いと向き合う","Make room for your thoughts")}</strong></div><div className="dialogue-toggle" role="group" aria-label={say("対話画面の切り替え","Dialogue view")}><button type="button" aria-pressed={roomPrefs.presentation==="room"} onClick={()=>{if(roomPrefs.presentation!=="room"){endLiveVoice();voice.changeAuto(false);changeRoomPrefs({...roomPrefs,presentation:"room"});}}}>{say("3D対話","3D dialogue")}</button><button type="button" aria-pressed={roomPrefs.presentation==="chat"} onClick={()=>{endLiveVoice();voice.changeAuto(false);changeRoomPrefs({...roomPrefs,presentation:"chat"});}}>{say("通常チャット","Classic chat")}</button></div></div>
+     {roomPrefs.presentation==="room"&&voiceHub}
+     <div ref={dialogueLayout} className={"dialogue-layout"+(roomPrefs.presentation==="room"?" with-room":"")}>
+      {roomPrefs.presentation==="room"&&<MentorRoom lang={lang} prefs={roomPrefs} onChange={changeRoomPrefs} busy={busy} lastSpeaker={messages.at(-1)?.role==="assistant"?"assistant":messages.at(-1)?.role==="user"?"user":null} lastText={messages.at(-1)?.content||""} onQuestion={()=>composerInput.current?.focus()} voicePhase={voice.phase} dialogueStyle={liveVoice?"conversation":dialogueStyle} onDialogueStyle={style=>{if(liveVoice)endLiveVoice();setDialogueStyle(style);}}>
        {composer}
-       <details className="voice-privacy-details"><summary>{say("音声の取り扱い","Voice privacy")}</summary><p className="voice-privacy">{say("マイクはボタンを押したときだけ使用します。ブラウザーの音声認識サービスに音声が送信される場合があります。認識結果は確認してから送信。読み上げは端末内の音声のみ使用します。","Microphone starts only when you click. Your browser may send audio to its speech recognition service. Review the draft before sending. Read-aloud uses local device voices only.")}</p></details>
-       {!voice.supported&&<p className="voice-notice">{say("このブラウザーの音声認識は利用できません。文字入力は引き続き使えます。","Speech recognition is not supported here. You can still type.")}</p>}
-       {voice.notice&&<p role="status" className="voice-notice">{voice.notice==="noVoice"?say("選択した言語の端末内音声が見つかりません。OSの音声設定を確認してください。","No local voice for this language. Check OS speech settings."):voice.notice==="permission"?say("マイクの利用が許可されていません。ブラウザーの権限を確認してください。","Microphone permission was denied. Check browser permissions."):say("音声機能を使えませんでした。文字入力は使えます。","Voice is unavailable. You can still type.")}</p>}
       </MentorRoom>}
       <div className="dialogue-column">
       <div className="dialogue-scroll" role="region" aria-label={say("対話履歴","Conversation history")} tabIndex={0}>{/* WISDOM_FIT_UI */}
@@ -403,9 +492,9 @@ export default function Home(){
        </div>
        {checkFailed&&<p>{say("接続確認に失敗しました。Wisdom AI の起動状態を確認してください。","Connection check failed. Check that Wisdom AI is running.")}</p>}
       </div>}
-     {messages.length===0&&<div className="suggest">{[t.s1,t.s2,t.s3,t.s4,t.s5,t.s6].map((x,i)=><button key={x} onClick={()=>{setDraft(x);composerInput.current?.focus();}}><span aria-hidden="true">{["✳","◌","〰","◇","◎","↗"][i]}</span>{x}</button>)}</div>}
+     {messages.length===0&&<div className="suggest">{[t.s1,t.s2,t.s3,t.s4,t.s5,t.s6].map((x,i)=><button key={x} disabled={liveVoice} onClick={()=>{setDraft(x);composerInput.current?.focus();}}><span aria-hidden="true">{["✳","◌","〰","◇","◎","↗"][i]}</span>{x}</button>)}</div>}
      </div>
-     {roomPrefs.presentation==="chat"&&composer}
+     {roomPrefs.presentation==="chat"&&<>{voiceHub}{composer}</>}
      <footer className="disclaimer">{t.disclaimer}</footer>
 
 
@@ -439,18 +528,18 @@ export default function Home(){
       <button className="settings-close" onClick={()=>setSettingsOpen(false)} aria-label={t.collapseSettings}>{t.closePane}</button></div>
      <div className="controls">
       <label>{t.provider}<select disabled={busy} value={provider} onChange={e=>chooseProvider(e.target.value)}>{providers.map(p=><option key={p.id} value={p.id}>{serviceName(p.id)} · {statusText(p.status)}</option>)}</select></label>
-      <label>{t.model}<select disabled={busy||pulling} value={model} onChange={e=>{setModel(e.target.value);save({model:e.target.value});}}><option value="">—</option>{modelOptions.map(m=><option key={m.id} value={m.id}>{m.name||m.id}{m.free?" · "+t.free:provider==="ollama"&&!installedModels.some(x=>x.id===m.id)?(translateUI(lang," · 未導入"," · Not installed")):""}</option>)}</select></label>
-      <label>{t.mode}<select disabled={busy} value={mode} onChange={e=>setMode(e.target.value)}><option value="standard">{t.standard}</option><option value="deep">{t.deep}</option></select></label>
-      <label>{t.tone}<select disabled={busy} value={tone} onChange={e=>{const v=e.target.value as Tone;setTone(v);save({tone:v});}}><option value="formal">{t.toneFormal}</option><option value="balanced">{t.toneBalanced}</option><option value="friendly">{t.toneFriendly}</option></select></label>
+      <label>{t.model}<select disabled={busy||pulling} value={model} onChange={e=>{endLiveVoice();setModel(e.target.value);save({model:e.target.value});}}><option value="">—</option>{modelOptions.map(m=><option key={m.id} value={m.id}>{m.name||m.id}{m.free?" · "+t.free:provider==="ollama"&&!installedModels.some(x=>x.id===m.id)?(translateUI(lang," · 未導入"," · Not installed")):""}</option>)}</select></label>
+      <label>{t.mode}<select disabled={busy||liveVoice} value={mode} onChange={e=>setMode(e.target.value)}><option value="standard">{t.standard}</option><option value="deep">{t.deep}</option></select></label>
+      <label>{t.tone}<select disabled={busy} value={tone} onChange={e=>{endLiveVoice();const v=e.target.value as Tone;setTone(v);save({tone:v});}}><option value="formal">{t.toneFormal}</option><option value="balanced">{t.toneBalanced}</option><option value="friendly">{t.toneFriendly}</option></select></label>
      </div>
      {provider==="groq"&&<p className="web-note">{say("Groqへ直接接続します。利用枠・料金はアカウントにより異なり、会話内容はGroqに送信されます。","Connects directly to Groq. Account limits and fees vary; conversation content is sent to Groq.")} <a href="https://console.groq.com/docs/models" target="_blank" rel="noreferrer">{say("モデル・料金","Models & pricing")}</a></p>}
      {needsDownload&&<div className="model-download">
       <p>{translateUI(lang,"未導入のローカルモデルです。ダウンロードには容量と時間が必要です。","This local model needs to be downloaded. It requires disk space and time.")}</p>
       <button type="button" disabled={pulling||selected?.status!=="Connected"} onClick={()=>void downloadModel()}>{pulling?(translateUI(lang,"ダウンロード中…","Downloading…")):(translateUI(lang,"モデルをダウンロード","Download model"))}</button>
      </div>}
-     <label className="pk-switch-option"><input type="checkbox" checked={usePersonalKnowledge} disabled={busy} onChange={e=>setUsePersonalKnowledge(e.target.checked)}/>{pkText(lang,20)}</label>
+     <label className="pk-switch-option"><input type="checkbox" checked={usePersonalKnowledge} disabled={busy} onChange={e=>{endLiveVoice();setUsePersonalKnowledge(e.target.checked);}}/>{pkText(lang,20)}</label>
      <p className="pk-privacy">{pkText(lang,21)}</p>
-     <label className="web-option"><input type="checkbox" checked={webSearch} disabled={!webConfigured||busy} onChange={e=>setWebSearch(e.target.checked)}/>{t.webSearch}</label>
+     <label className="web-option"><input type="checkbox" checked={webSearch} disabled={!webConfigured||busy} onChange={e=>{endLiveVoice();setWebSearch(e.target.checked);}}/>{t.webSearch}</label>
      <p className="web-note">{webConfigured?t.webPrivacy:t.webSetup}</p>
     </section>
     <nav className="settings-navigation" aria-label={t.responseSettings}>

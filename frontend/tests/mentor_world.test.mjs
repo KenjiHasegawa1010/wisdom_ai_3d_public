@@ -39,3 +39,24 @@ test("interactive poses move actual avatar geometry only, not the stage",async()
  assert.equal(avatarMotion("thinking",1).mentor.mouth,0);
  assert.ok(avatarMotion("speaking",1).mentor.mouth>0);
 });
+
+test("conversation choreography animates each participant independently and keeps listening mouths closed",async()=>{
+ const {animateWorld,avatarMotion}=await import("../app/mentor-world.ts");
+ const base=makeWorld(defaultPrefs),middle=base.avatarStart+(base.faces.length-base.avatarStart)/2;
+ for(const phase of ["listening","thinking","responding","speaking"]){
+  const a=animateWorld(base,defaultPrefs,phase,.64),b=animateWorld(base,defaultPrefs,phase,1.18);
+  assert.notDeepEqual(a.faces.slice(base.avatarStart,middle),b.faces.slice(base.avatarStart,middle),phase+" user");
+  assert.notDeepEqual(a.faces.slice(middle),b.faces.slice(middle),phase+" mentor");
+  assert.equal(a.faces.length,base.faces.length);
+  assert.ok(a.faces.every(f=>f.points.every(v=>v.every(Number.isFinite))));
+ }
+ const incoming=avatarMotion("listening",1),outgoing=avatarMotion("speaking",1),typed=avatarMotion("responding",1);
+ assert.ok(incoming.user.mouth>0&&incoming.user.gesture>0&&incoming.user.otherGesture>0);
+ assert.equal(incoming.mentor.mouth,0);
+ assert.ok(outgoing.mentor.mouth>0&&outgoing.mentor.gesture>0&&outgoing.mentor.otherGesture>0);
+ assert.equal(outgoing.user.mouth,0);
+ assert.ok(typed.mentor.mouth>0);
+ assert.equal(typed.user.mouth,0);
+ assert.equal(avatarMotion("thinking",4).mentor.mouth,0);
+ assert.deepEqual(avatarMotion("idle",15),avatarMotion("listening",0));
+});

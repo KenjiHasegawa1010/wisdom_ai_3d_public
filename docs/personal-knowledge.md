@@ -12,7 +12,7 @@ The My Knowledge option is spaced below the tone setting.
 
 My Knowledge complements the built-in references. It does not replace or modify `knowledge/records.json`.
 
-1. Select **Knowledge** from the left sidebar or AI & answer settings.
+1. Select **My Knowledge** from the left sidebar or AI & answer settings.
 2. Select **Add knowledge**. Enter a title, the original text, and optionally a language, keywords and source. You can also import a UTF-8 TXT or Markdown file. Review the text before saving. PDF, Word, scanned images and URLs are not imported or fetched automatically.
 3. Save, search, edit or delete a note. Disable **Use in answers** to keep a note without retrieving it.
 4. In AI & answer settings, switch on **Use my Knowledge in chat**. It is off by default and resets when changing AI providers. Relevant excerpts (up to three, 1,000 characters each) augment the existing references in both chat modes.

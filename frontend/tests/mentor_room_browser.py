@@ -46,15 +46,15 @@ with sync_playwright() as p:
     page.on("pageerror",lambda error:errors.append(str(error)))
     # Real Chromium UI exercising synthetic browser speech API events; no microphone or actual recording.
     page.add_init_script("""
-    window.voiceEvents=[];
+    window.voiceEvents=[]; window.liveFixture=false; window.micCount=0; window.voiceReplyEnds=false;
     class TestRecognition {
-      start(){window.voiceEvents.push('mic-start');this.onstart();setTimeout(()=>{this.onresult({resultIndex:0,results:[{isFinal:false,0:{transcript:'仕事'}}]});},70);setTimeout(()=>{this.onresult({resultIndex:0,results:[{isFinal:true,0:{transcript:'仕事をする目的は何でしょう？'}}]});this.onend();},180)}
-      stop(){this.onend()} abort(){this.onend()}
+      start(){window.voiceEvents.push('mic-start');window.voiceEvents.push('locale:'+this.lang);this.onstart();if(window.liveFixture){const n=++window.micCount;if(n>2){setTimeout(()=>this.onend(),120);return;}setTimeout(()=>{this.onresult({resultIndex:0,results:[{isFinal:true,0:{transcript:n===1?'Hola':'Gracias'}}]});},120);return;}setTimeout(()=>{this.onresult({resultIndex:0,results:[{isFinal:false,0:{transcript:'仕事'}}]});},70);window.manualFinish=()=>{this.onresult({resultIndex:0,results:[{isFinal:true,0:{transcript:'仕事をする目的は何でしょう？'}}]});this.onend();}}
+      stop(){this.onend()} abort(){window.voiceEvents.push('abort');this.onend()}
     }
     window.SpeechRecognition=TestRecognition;
     const synth=window.speechSynthesis;
-    Object.defineProperty(synth,'getVoices',{value:()=>[{name:'remote',lang:'ja-JP',localService:false},{name:'local',lang:'ja-JP',localService:true}]});
-    Object.defineProperty(synth,'speak',{value:u=>{window.voiceEvents.push('speak:'+u.voice.name);setTimeout(()=>u.onstart?.(),10)}});
+    Object.defineProperty(synth,'getVoices',{value:()=>[{name:'remote',lang:'ja-JP',localService:false},{name:'local',lang:'ja-JP',localService:true},{name:'local-es',lang:'es-ES',localService:true}]});
+    Object.defineProperty(synth,'speak',{value:u=>{window.voiceEvents.push('speak:'+u.voice.name);setTimeout(()=>{u.onstart?.();if(window.voiceReplyEnds)setTimeout(()=>u.onend?.(),80);},10)}});
     Object.defineProperty(synth,'cancel',{value:()=>window.voiceEvents.push('cancel')});
     window.SpeechSynthesisUtterance=class {constructor(text){this.text=text}};
     """)
@@ -102,6 +102,7 @@ with sync_playwright() as p:
     assert page.locator(".mentor-room textarea").is_visible()
     page.get_by_role("button",name="音声入力",exact=False).click()
     page.wait_for_function("document.querySelector('.room-stage').dataset.motion === 'listening'")
+    page.evaluate("window.manualFinish()")
     page.wait_for_function("document.querySelector('textarea').value.includes('仕事をする目的')")
     assert len(requests)==0  # user explicitly confirms the recognized draft
     page.get_by_role("button",name="自動読み上げ OFF",exact=False).click()
@@ -156,6 +157,36 @@ with sync_playwright() as p:
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth+1")
     assert page.locator(".mentor-room").is_visible()
     assert page.locator(".room-stage").evaluate("el=>el.getBoundingClientRect().right<=innerWidth+1")
+    # Live mode: explicit opt-in, independent input language, automatic consecutive turns,
+    # no overlap between recognition and playback, auto-stop on empty result and navigation.
+    page.emulate_media(reduced_motion="reduce")
+    page.set_viewport_size({"width":1366,"height":768})
+    page.locator(".natural-voice-language select").select_option("es")
+    page.evaluate("window.liveFixture=true;window.voiceReplyEnds=true;window.micCount=0;window.voiceEvents=[]")
+    page.once("dialog",lambda d:d.dismiss())
+    page.locator(".natural-voice-start").click()
+    assert page.evaluate("window.voiceEvents.length")==0
+    page.once("dialog",lambda d:d.accept())
+    page.locator(".natural-voice-start").click()
+    page.wait_for_function("window.micCount===3 && document.querySelector('.natural-voice-start').getAttribute('aria-pressed')==='false'",timeout=60000)
+    assert len(requests)==3,requests
+    assert [r["content"] for r in requests[-2:]]==["Hola","Gracias"]
+    assert all(r["answer_language"]=="es" and r["dialogue_style"]=="conversation" for r in requests[-2:])
+    events=page.evaluate("window.voiceEvents")
+    assert events.count("mic-start")==3 and events.count("locale:es-ES")==3
+    spoken=[i for i,e in enumerate(events) if e=="speak:local-es"]
+    micros=[i for i,e in enumerate(events) if e=="mic-start"]
+    assert len(spoken)>=2 and micros[0]<spoken[0]<micros[1]<spoken[-1]<micros[2],events
+    assert page.locator(".live-mode button").first.get_attribute("aria-pressed")=="true"
+    page.evaluate("window.micCount=0;window.voiceEvents=[]")
+    page.once("dialog",lambda d:d.accept())
+    page.locator(".natural-voice-start").click()
+    page.keyboard.press("Escape")
+    page.wait_for_timeout(500)
+    assert len(requests)==3
+    assert page.locator(".natural-voice-start").get_attribute("aria-pressed")=="false"
+    assert page.locator(".natural-voice-start").is_visible()
+    assert page.locator(".mentor-room").evaluate("el=>el.getBoundingClientRect().bottom<=innerHeight+1")
     assert not errors,errors
     browser.close()
 print("PASS: real Chromium UI — 3D geometry, synthetic microphone draft, explicit send, Groq SSE reply, local-only speech, animation, stop, history, mobile")

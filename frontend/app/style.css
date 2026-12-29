@@ -675,3 +675,78 @@ html[dir="rtl"] :is(.room-camera button,.language-select,.brand-wordmark strong)
  .mentor-room .live-dialogue-bar .live-mode button{min-height:26px;padding:3px 6px;font-size:11px}
 }
 /* End WISDOM_3D_ANSWER_STYLE_V1 */
+
+/* WISDOM_NATURAL_VOICE_V1: compact 3D voice session controls; classic chat unchanged. */
+.natural-voice-row{display:flex;align-items:center;gap:6px;margin:2px 0 5px;min-width:0}
+.natural-voice-start{display:flex;align-items:center;justify-content:center;gap:5px;flex:1 1 50%;min-width:0;border:1px solid #295e4a;background:#326b52;color:#fff;border-radius:7px;font-weight:750;font-size:12px;min-height:34px;padding:5px 8px;line-height:1.2;white-space:normal}
+.natural-voice-start:hover:not(:disabled){background:#22543f}.natural-voice-start.active{background:#8f443b;border-color:#873d35;color:#fff}.natural-voice-start:disabled{opacity:.45;cursor:not-allowed}
+.natural-voice-language{display:flex;align-items:center;gap:5px;flex:1 1 50%;min-width:0;font-size:10px;color:#3b6353;line-height:1.2}.natural-voice-language span{flex:0 0 auto;max-width:40%;overflow-wrap:anywhere}
+.natural-voice-language select{min-width:0;flex:1;font-size:11px;padding:4px 5px;min-height:30px;border:1px solid #b5cabb;border-radius:6px;background:#fff}
+.natural-voice-status{font-size:11px;line-height:1.25;color:#325a46;margin:2px 0 4px;overflow-wrap:anywhere}
+@media(max-height:820px) and (min-width:761px){.natural-voice-row{margin:1px 0 3px}.natural-voice-start{font-size:11px;min-height:26px;padding:3px 5px}.natural-voice-language select{min-height:25px;padding:2px 4px}.natural-voice-status{font-size:10px;margin:1px 0 2px}}
+@media(max-width:390px){.natural-voice-language{gap:3px}.natural-voice-start{font-size:11px;padding:4px 5px}}
+
+/* WISDOM_VOICE_HUB: shared above the scene or the classic transcript. */
+.voice-hub{position:relative;flex:0 0 auto;min-width:0;border:1px solid #b9d3c3;border-radius:12px;padding:8px 10px 5px;background:linear-gradient(105deg,#e7f2e8,#f5f9f1);box-shadow:0 2px 8px #173c3410}
+.voice-hub.voice-hub-active{border-color:#8cb8a2;background:#e1f1e6}
+.voice-hub .natural-voice-row{display:flex;gap:9px;align-items:center;flex-wrap:wrap;margin:0;min-width:0}
+.voice-hub .natural-voice-start{flex:1 1 230px;min-height:43px;padding:7px 15px;max-width:370px;border-radius:9px;background:#1c7657;border-color:#176544;color:#fff;font-size:14px;font-weight:780;box-shadow:0 3px 8px #205b3b24}
+.voice-hub .natural-voice-start:hover:not(:disabled){background:#135e44}
+.voice-hub .natural-voice-start.active{background:#963d33;border-color:#80362d}
+.voice-hub .natural-voice-start:focus-visible{outline:3px solid #e4b86d;outline-offset:3px}
+.voice-start-icon{display:grid;place-items:center;flex:none;width:27px;height:27px;border-radius:50%;background:#ffffff25}
+.voice-start-icon svg{width:19px;height:19px}
+.voice-hub .natural-voice-language{flex:1 1 190px;min-width:155px;max-width:320px;font-size:12px;gap:7px}
+.voice-hub .natural-voice-language select{min-height:35px;font-size:12px;background:#fff}
+.voice-hub .live-voice-controls{flex:0 1 auto;margin:0;gap:4px;align-items:center}
+.voice-hub .live-voice-controls button{min-height:31px;font-size:11px;padding:5px 7px;border-radius:6px}
+.voice-hub .voice-hub-note{display:flex;align-items:baseline;justify-content:space-between;gap:5px;margin:3px 0 0;flex-wrap:wrap}
+.voice-hub .voice-mic-disclosure{margin:0;font-size:10px;line-height:1.3}
+.voice-hub .voice-privacy-details{font-size:10px;margin:0;color:#426653;position:static;flex:none}
+.voice-hub .voice-privacy-details summary{cursor:pointer}
+.voice-hub .voice-privacy-details[open] .voice-privacy{position:absolute;top:100%;right:8px;left:8px;z-index:12;background:#f8faf4;border:1px solid #aec9b4;border-radius:7px;padding:8px;box-shadow:0 5px 18px #173c3430;margin:2px 0;max-height:126px;overflow:auto}
+.voice-hub .natural-voice-status{font-size:12px;font-weight:650;color:#205b43;margin:3px 0 0}
+.voice-hub .voice-notice{margin:3px 0 0;padding:3px 6px;max-height:36px;overflow:auto}
+.dialogue-column .composer .voice-mic{border:1px solid #b5cabb;color:#28523f;background:#fff;font-size:12px;padding:5px 9px;min-height:32px;font-weight:650;flex:none;border-radius:7px}
+.dialogue-column .composer .voice-mic[aria-pressed=true]{background:#d0e8d9;border-color:#669477}
+.dialogue-column .composer .voice-interim{margin:0;font-size:11px;max-height:32px;overflow:auto}
+@media(max-height:820px),(max-width:900px){.voice-hub{padding:5px 7px 3px;border-radius:9px}.voice-hub .natural-voice-row{gap:5px}.voice-hub .natural-voice-start{min-height:34px;font-size:12px;flex-basis:195px;padding:4px 8px}.voice-start-icon{width:22px;height:22px}.voice-start-icon svg{width:16px;height:16px}.voice-hub .natural-voice-language{flex-basis:180px;font-size:10px;gap:4px}.voice-hub .natural-voice-language select{min-height:28px;font-size:11px}.voice-hub .live-voice-controls button{min-height:25px;padding:3px 5px;font-size:10px}.voice-hub .voice-mic-disclosure,.voice-hub .voice-privacy-details{font-size:9px}.voice-hub .natural-voice-status{font-size:10px}}
+@media(max-width:600px){.voice-hub .natural-voice-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:5px}.voice-hub .natural-voice-start{max-width:none;grid-column:1/-1;width:100%;min-height:36px;font-size:13px}.voice-hub .natural-voice-language{min-width:0;max-width:none;grid-column:1/-1}.voice-hub .live-voice-controls{grid-column:1/-1;justify-content:flex-start;flex-wrap:wrap}.voice-hub .voice-hub-note{gap:2px}.voice-hub .voice-mic-disclosure{max-width:75%;font-size:9px}.voice-hub .voice-privacy-details{font-size:9px}}
+
+/* WISDOM_ROOM_HEADING_INLINE: keep the title and tagline on one visual row. */
+.mentor-room .room-heading>div:first-child{display:grid;grid-template-columns:fit-content(52%) minmax(0,1fr);column-gap:9px;align-items:baseline;flex:1 1 auto;min-width:0}
+.mentor-room .room-heading .room-eyebrow{grid-column:1/-1;margin:0 0 1px}
+.mentor-room .room-heading h2{grid-column:1;min-width:0;margin:0;line-height:1.2;overflow-wrap:anywhere}
+.mentor-room .room-heading p{grid-column:2;min-width:0;margin:0;line-height:1.25;overflow-wrap:anywhere;text-align:start}
+@media(max-height:760px),(max-width:760px){.mentor-room .room-heading h2{grid-column:1/-1}}
+
+/* WISDOM_CLASSIC_VOICE_DOCK: Classic Chat voice controls directly above the composer. */
+.dialogue-column>.voice-hub{flex:0 0 auto;margin:0;position:relative}
+.dialogue-column>.voice-hub .voice-privacy-details[open] .voice-privacy{top:auto;bottom:100%;margin:0 0 2px}
+
+/* WISDOM_VOICE_BUTTON_COMPACT: retain emphasis while balancing adjacent controls. */
+.voice-hub .natural-voice-start{flex-basis:205px;max-width:315px;min-height:37px;padding:5px 12px;font-size:13px}
+.voice-start-icon{width:23px;height:23px}
+.voice-start-icon svg{width:17px;height:17px}
+@media(max-height:820px),(max-width:900px){.voice-hub .natural-voice-start{flex-basis:190px;min-height:32px;padding:3px 8px;font-size:12px}.voice-start-icon{width:21px;height:21px}.voice-start-icon svg{width:15px;height:15px}}
+@media(max-width:600px){.voice-hub .natural-voice-start{max-width:none;width:100%;min-height:35px;font-size:12px}}
+
+/* WISDOM_3D_TOPIC_CARD_BALANCE: occupy the open reflection column without moving Classic Chat. */
+@container(min-width:780px){
+ @media(min-height:720px){
+  .chat.immersive .dialogue-scroll:has(>.welcome):not(:has(>.connection-guide)){display:flex;flex-direction:column}
+  .chat.immersive .dialogue-scroll:has(>.welcome):not(:has(>.connection-guide))>.welcome{flex:0 0 auto}
+  .chat.immersive .dialogue-scroll:has(>.welcome):not(:has(>.connection-guide))>.suggest{flex:1 0 auto;align-content:center;grid-auto-rows:minmax(clamp(76px,11.8vh,112px),auto);gap:14px 12px;margin:12px 0 20px}
+  .chat.immersive .dialogue-scroll:has(>.welcome):not(:has(>.connection-guide))>.suggest button{min-height:clamp(76px,11.8vh,112px);padding:14px 16px;font-size:16px;gap:13px;border-radius:12px}
+  .chat.immersive .dialogue-scroll:has(>.welcome):not(:has(>.connection-guide))>.suggest button span{font-size:27px;flex-basis:31px;width:31px}
+ }
+}
+
+/* WISDOM_3D_TOPIC_STAGE_ALIGNMENT: line up the starter cards with the actual scene. */
+@container(min-width:780px){
+ @media(min-height:720px){
+  .chat.immersive .dialogue-scroll:has(>.welcome):not(:has(>.connection-guide))>.welcome{box-sizing:border-box;min-height:var(--wisdom-stage-top,0px)}
+  .chat.immersive .dialogue-scroll:has(>.welcome):not(:has(>.connection-guide))>.suggest{flex:0 0 auto;align-content:start;margin:0 0 20px}
+ }
+}
+.chat.immersive .dialogue-column>.disclaimer{margin-bottom:clamp(6px,1.5vh,14px)}

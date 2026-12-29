@@ -82,22 +82,45 @@ function books(f:Face[],x:number,z:number,p:Palette){
  }
 }
 export type MotionPhase="idle"|"listening"|"thinking"|"responding"|"speaking";
-type Pose={nod:number;gesture:number;mouth:number};
-const rest:Pose={nod:0,gesture:0,mouth:0};
+// WISDOM_AVATAR_DIALOGUE_MOTION: seated speakers and attentive listeners.
+type Pose={nod:number;gesture:number;mouth:number;otherGesture:number;lean:number;breath:number;tilt:number};
+const rest:Pose={nod:0,gesture:0,mouth:0,otherGesture:0,lean:0,breath:0,tilt:0};
+const clamp01=(x:number)=>Math.max(0,Math.min(1,x));
 export function avatarMotion(phase:MotionPhase,t:number):{user:Pose;mentor:Pose}{
- const wave=(speed:number)=>Math.sin(t*speed);
- const nod=.5+.5*wave(2.5);
- return {
-  user:phase==="listening"?{nod:.018*wave(5),gesture:.15*(.5+.5*wave(3)),mouth:.04+.04*Math.abs(wave(17))}:rest,
-  mentor:phase==="speaking"?{nod:.027*wave(3),gesture:.20*(.5+.5*wave(2.2)),mouth:.045+.045*Math.abs(wave(19))}
-   :phase==="thinking"?{nod:-.05*nod,gesture:.03,mouth:0}
-   :phase==="responding"?{nod:.035*wave(2.5),gesture:.14*nod,mouth:0}
-   :phase==="listening"?{nod:-.035*nod,gesture:0,mouth:0}:rest
- };
+ const time=Math.max(0,Number.isFinite(t)?t:0);
+ const wave=(speed:number,offset=0)=>Math.sin(time*speed+offset);
+ const pulse=(speed:number,offset=0)=>Math.pow(Math.max(0,wave(speed,offset)),2);
+ const soften=(p:Pose,amount:number):Pose=>({nod:p.nod*amount,gesture:p.gesture*amount,mouth:p.mouth*amount,otherGesture:p.otherGesture*amount,lean:p.lean*amount,breath:p.breath*amount,tilt:p.tilt*amount});
+ const listener=(offset:number):Pose=>({
+  nod:.14*pulse(1.9,offset)+.055*pulse(3.8,offset+.5),gesture:.035*pulse(1.15,offset),
+  otherGesture:.022*pulse(1.7,offset),lean:.065+.025*wave(1.1,offset),
+  breath:.009*wave(2,offset),tilt:.045*wave(.85,offset),mouth:0
+ });
+ const speaker=(offset:number,voiced:boolean):Pose=>({
+  nod:.065*wave(2.9,offset)+.04*pulse(4.1,offset),
+  gesture:.13+.25*pulse(2.0,offset)+.035*wave(4.5,offset),
+  otherGesture:.045+.19*pulse(1.7,offset+1.8),
+  lean:.08+.035*wave(1.5,offset),breath:.012*wave(2.2,offset),
+  tilt:.055*wave(1.4,offset),mouth:voiced?.020+.055*Math.abs(wave(16.5,offset)):.014+.031*Math.abs(wave(12,offset))
+ });
+ const thinking:Pose={...listener(.8),nod:.095+.055*wave(1.3),gesture:.065*pulse(1.4),otherGesture:.012,lean:.03,tilt:.075*wave(.7),mouth:0};
+ if(phase==="idle")return {user:rest,mentor:rest};
+ // Text submission initially shows the user's question, then both settle into reflection.
+ // Audio recognition and read-aloud are driven by actual browser voice phase, not phoneme detection.
+ let user:Pose,mentor:Pose;
+ if(phase==="listening"){user=speaker(.4,true);mentor=listener(1.2);}
+ else if(phase==="thinking"){
+  const asking=clamp01((1.65-time)/.55);user=asking>0?soften(speaker(.55,false),asking):listener(.2);mentor=thinking;
+ }else{user=listener(.65);mentor=speaker(1.15,phase==="speaking");}
+ const ease=clamp01(time/.24);const gain=ease*ease*(3-2*ease);
+ return {user:soften(user,gain),mentor:soften(mentor,gain)};
 }
 function person(f:Face[],spot:Vec3,look:AvatarLook,turn:number,pose:Pose=rest){
  const co=Math.cos(turn),si=Math.sin(turn);
- const at=(x:number,y:number,z:number):Vec3=>[spot[0]+x*co+z*si,spot[1]+y+(y>=1.29?pose.nod:0),spot[2]-x*si+z*co];
+ const at=(x:number,y:number,z:number):Vec3=>{
+  const weight=Math.max(0,Math.min(1,(y-.43)/.8)),forward=z+pose.lean*weight;
+  return [spot[0]+x*co+forward*si,spot[1]+y+pose.breath*weight,spot[2]-x*si+forward*co];
+ };
  const e=(x:number,y:number,z:number,rx:number,ry:number,rz:number,col:string,lat=6,lon=9)=>ellipse(f,at(x,y,z),[rx,ry,rz],col,lat,lon,-Math.PI/2,Math.PI/2,turn);
  const l=(a:Vec3,b:Vec3,r:number,col:string)=>limb(f,at(...a),at(...b),r,col);
  const pants=shade(look.outfit,.56),shoe="#38463f";
@@ -112,6 +135,7 @@ function person(f:Face[],spot:Vec3,look:AvatarLook,turn:number,pose:Pose=rest){
  e(0,.80,0,.36,.52,.24,look.outfit,7,12);
  e(0,1.09,.08,.20,.17,.14,shade(look.outfit,1.19));
  l([0,1.08,0],[0,1.31,0],.115,look.skin);
+ const headStart=f.length;
  e(0,1.57,0,.27,.34,.255,look.skin,8,12);
  // Hair is a partial cap, with independent length choices.
  ellipse(f,at(0,1.62,-.025),[.295,.34,.28],look.hair,5,12,.05,Math.PI/2,turn);
@@ -124,11 +148,28 @@ function person(f:Face[],spot:Vec3,look:AvatarLook,turn:number,pose:Pose=rest){
  for(const side of [-1,1]){
   e(side*.082,1.59,.239,.027,.025,.02,"#303933",4,6);
   e(side*.278,1.52,0,.05,.07,.045,look.skin,4,6);
-  l([side*.28,1.06,.01],[side*.38,.73,.13],.11,look.outfit);
-  l([side*.38,.73,.13],[side*.25,.49+(side===1?pose.gesture:0),.34+(side===1?pose.gesture*.65:0)],.09,look.outfit);
-  e(side*.24,.47+(side===1?pose.gesture:0),.38+(side===1?pose.gesture*.65:0),.092,.073,.10,look.skin,5,7);
  }
  e(0,1.46,.247,.045,.016+pose.mouth,.012,"#916b5a",3,6);
+ // Rotate all head polygons (including eyes, hair and mouth) at the neck rather than
+ // bobbing the head vertically. Positive pitch bows toward the conversation partner.
+ if(pose.nod||pose.tilt){
+  const pivot=at(0,1.29,0),cp=Math.cos(pose.nod),sp=Math.sin(pose.nod),ct=Math.cos(pose.tilt),st=Math.sin(pose.tilt);
+  for(let i=headStart;i<f.length;i++)f[i].points=f[i].points.map(v=>{
+   const dx=v[0]-pivot[0],dy=v[1]-pivot[1],dz=v[2]-pivot[2],x=dx*co-dz*si,z=dx*si+dz*co;
+   const yp=dy*cp-z*sp,zp=dy*sp+z*cp;
+   const xt=x*ct-yp*st,yt=x*st+yp*ct;
+   return [pivot[0]+xt*co+zp*si,pivot[1]+yt,pivot[2]-xt*si+zp*co];
+  });
+ }
+ // Two independent arm gestures with connected elbow, wrist and hand positions.
+ for(const side of [-1,1]){
+  const lift=side===1?pose.gesture:pose.otherGesture;
+  const elbow:Vec3=[side*(.38+lift*.13),.73+lift*.32,.13+lift*.18];
+  const wrist:Vec3=[side*(.25+lift*.20),.49+lift,.34+lift*.68];
+  l([side*.28,1.06,.01],elbow,.11,look.outfit);
+  l(elbow,wrist,.09,look.outfit);
+  e(wrist[0],wrist[1]-.02,wrist[2]+.04,.092,.073,.10,look.skin,5,7);
+ }
 }
 export function makeWorld(prefs:RoomPreferences):{faces:Face[];groundCount:number;avatarStart:number}{
  const p=themes[prefs.theme],f:Face[]=[];

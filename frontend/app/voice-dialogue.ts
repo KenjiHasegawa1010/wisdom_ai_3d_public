@@ -1,6 +1,7 @@
 "use client";
 import {useEffect,useRef,useState} from "react";
 import type {UILanguage,AnswerLanguage} from "./i18n";
+import {createPatientRecognition} from "./patient-voice";
 
 type SpeechAlt={transcript:string};
 type Result={isFinal:boolean;0:SpeechAlt};
@@ -15,7 +16,7 @@ export type VoicePhase="idle"|"listening"|"speaking";
 export function speechText(text:string){
  return text.replace(/\x60{3}[\s\S]*?\x60{3}/g," ").replace(/!\[([^\]]*)\]\([^)]*\)/g,"$1").replace(/\[([^\]]+)\]\([^)]*\)/g,"$1").replace(/https?:\/\/\S+/g," ").replace(/[*#_`~>|]/g,"").replace(/\s+/g," ").trim();
 }
-const speechLocales:Record<UILanguage,string>={en:"en-US",ja:"ja-JP",es:"es-ES",fr:"fr-FR",de:"de-DE",zh:"zh-CN",pt:"pt-PT",ar:"ar-SA",ko:"ko-KR",vi:"vi-VN",id:"id-ID",th:"th-TH","zh-Hant":"zh-TW"};
+export const speechLocales:Record<UILanguage,string>={en:"en-US",ja:"ja-JP",es:"es-ES",fr:"fr-FR",de:"de-DE",zh:"zh-CN",pt:"pt-PT",ar:"ar-SA",ko:"ko-KR",vi:"vi-VN",id:"id-ID",th:"th-TH","zh-Hant":"zh-TW"};
 export function dialogueLanguage(text:string,preferred:AnswerLanguage,ui:UILanguage):UILanguage{
  if(preferred!=="auto")return preferred;
  if(!text.trim())return ui;
@@ -43,6 +44,9 @@ export function useVoiceDialogue(onTranscript:(text:string)=>void){
  const [interim,setInterim]=useState("");
  const current=useRef<Recognition|null>(null),serial=useRef(0),utterance=useRef<SpeechSynthesisUtterance|null>(null);
  const autoRef=useRef(false),transcript=useRef(onTranscript);
+ const patient=useRef<ReturnType<typeof createPatientRecognition>|null>(null);
+ const timer=useRef<number|null>(null);
+ function clearTimer(){patient.current?.cancel();patient.current=null;if(timer.current!==null){window.clearTimeout(timer.current);timer.current=null;}}
  useEffect(()=>{transcript.current=onTranscript},[onTranscript]);
  useEffect(()=>{
   let frame=requestAnimationFrame(()=>{
@@ -52,54 +56,74 @@ export function useVoiceDialogue(onTranscript:(text:string)=>void){
   const update=()=>setVoices(window.speechSynthesis.getVoices().filter(v=>v.localService));
   window.speechSynthesis?.addEventListener("voiceschanged",update);
   return ()=>{cancelAnimationFrame(frame);window.speechSynthesis?.removeEventListener("voiceschanged",update);
-   serial.current++;current.current?.abort();current.current=null;if(utterance.current)window.speechSynthesis?.cancel();utterance.current=null;};
+   serial.current++;clearTimer();current.current?.abort();current.current=null;if(utterance.current)window.speechSynthesis?.cancel();utterance.current=null;};
  },[]);
  function stop(){
-  serial.current++;const r=current.current;current.current=null;
+  serial.current++;clearTimer();const r=current.current;current.current=null;
   try{r?.abort();}catch{}
   if(utterance.current){window.speechSynthesis?.cancel();utterance.current=null;}
   setInterim("");setPhase("idle");
  }
- function listen(language:UILanguage){
-  // Invoked only by a deliberate user click. No always-on microphone.
+ function listen(language:UILanguage,completed?:(text:string,ok:boolean)=>void){
+  // A deliberate click starts a dictation or an explicitly enabled live session.
   stop();setNotice("");
   const w=window as RecognitionWindow;const Ctor=w.SpeechRecognition||w.webkitSpeechRecognition;
-  if(!Ctor){setNotice("unsupported");return;}
+  if(!Ctor){setNotice("unsupported");completed?.("",false);return;}
+  // WISDOM_PATIENT_LIVE_VOICE: manual dictation keeps its existing behavior.
+  if(completed){
+   const id=++serial.current;
+   const turn=createPatientRecognition(Ctor,speechLocales[language],["ja","zh","zh-Hant","th"].includes(language)?"":" ",
+    text=>{if(serial.current===id)setInterim(text);},
+    stage=>{if(serial.current===id){setPhase("listening");void stage;}},
+    (text,ok,error)=>{if(serial.current!==id)return;serial.current++;clearTimer();setInterim("");setPhase("idle");if(error)setNotice(error);completed(text,ok);});
+   patient.current=turn;setPhase("listening");turn.start();return;
+  }
   const id=++serial.current;const r=new Ctor();current.current=r;
+  const final=new Map<number,string>();
+  const settle=(ok:boolean,error?:string)=>{
+   if(serial.current!==id)return;
+   serial.current++;clearTimer();current.current=null;setInterim("");setPhase("idle");
+   if(error)setNotice(error);
+   const done=[...final.entries()].sort((a,b)=>a[0]-b[0]).map(x=>x[1].trim()).filter(Boolean).join(["ja","zh","zh-Hant","th"].includes(language)?"":" ").trim().slice(0,12000);
+   if(ok&&done)transcript.current(done);
+  };
   r.lang=speechLocales[language];r.continuous=false;r.interimResults=true;
   r.onstart=()=>{if(serial.current===id)setPhase("listening");};
   r.onresult=e=>{
    if(serial.current!==id)return;
-   let done="",pending="";
-   for(let i=e.resultIndex;i<e.results.length;i++){const item=e.results[i];if(item.isFinal)done+=item[0].transcript;else pending+=item[0].transcript;}
-   setInterim(pending);
-   if(done.trim())transcript.current(done.trim());
+   let pending="";
+   for(let i=e.resultIndex;i<e.results.length;i++){const item=e.results[i];if(item.isFinal)final.set(i,item[0].transcript);else pending+=item[0].transcript;}
+   setInterim([...final.values(),pending].filter(Boolean).join(" "));
   };
-  r.onerror=e=>{if(serial.current!==id)return;setNotice(e.error==="not-allowed"||e.error==="service-not-allowed"?"permission":"recognition");current.current=null;setInterim("");setPhase("idle");};
-  r.onend=()=>{if(serial.current===id){current.current=null;setInterim("");setPhase("idle");}};
+  r.onerror=e=>settle(false,e.error==="not-allowed"||e.error==="service-not-allowed"?"permission":"recognition");
+  r.onend=()=>settle(true);
   setPhase("listening");
-  try{r.start();}catch{current.current=null;setPhase("idle");setNotice("recognition");}
+  timer.current=window.setTimeout(()=>{if(serial.current===id){settle(false,"recognition");try{r.abort();}catch{}}},60000);
+  try{r.start();}catch{settle(false,"recognition");}
  }
  function finishListening(){
+  if(patient.current){patient.current.finish();return;}
   if(current.current)try{current.current.stop();}catch{stop();}
  }
- function speak(text:string,language:UILanguage){
+ function speak(text:string,language:UILanguage,completed?:(ok:boolean)=>void){
   stop();setNotice("");
-  if(!("speechSynthesis" in window)||typeof SpeechSynthesisUtterance==="undefined"){setNotice("unsupported");return;}
+  if(!("speechSynthesis" in window)||typeof SpeechSynthesisUtterance==="undefined"){setNotice("unsupported");completed?.(false);return;}
   const localVoices=window.speechSynthesis.getVoices().filter(v=>v.localService);const tag=speechLocales[language].toLowerCase();
   const voice=localVoices.find(v=>v.lang.toLowerCase()===tag)||(language==="zh"||language==="zh-Hant"?localVoices.find(v=>v.lang.toLowerCase().startsWith(language==="zh"?"zh-hans":"zh-hant")):localVoices.find(v=>v.lang.toLowerCase().split("-")[0]===language));
-  if(!voice){setNotice("noVoice");return;}
-  const chunks=speechChunks(text);if(!chunks.length)return;
+  if(!voice){setNotice("noVoice");completed?.(false);return;}
+  const chunks=speechChunks(text);if(!chunks.length){completed?.(false);return;}
   const id=++serial.current;
   const sayNext=(index:number)=>{
    if(serial.current!==id)return;
-   if(index>=chunks.length){utterance.current=null;setPhase("idle");return;}
+   if(index>=chunks.length){clearTimer();utterance.current=null;setPhase("idle");completed?.(true);return;}
    const u=new SpeechSynthesisUtterance(chunks[index]);u.voice=voice;u.lang=voice.lang;u.rate=.95;
    utterance.current=u;
    u.onstart=()=>{if(serial.current===id)setPhase("speaking");};
-   u.onend=()=>{if(serial.current===id)sayNext(index+1);};
-   u.onerror=()=>{if(serial.current===id){utterance.current=null;setPhase("idle");setNotice("playback");}};
-   try{window.speechSynthesis.speak(u);}catch{utterance.current=null;setPhase("idle");setNotice("playback");}
+   const fail=()=>{if(serial.current===id){serial.current++;clearTimer();utterance.current=null;setPhase("idle");setNotice("playback");window.speechSynthesis.cancel();completed?.(false);}};
+   u.onend=()=>{if(serial.current===id){clearTimer();sayNext(index+1);}};
+   u.onerror=fail;
+   timer.current=window.setTimeout(fail,60000);
+   try{window.speechSynthesis.speak(u);}catch{fail();}
   };
   setPhase("speaking");sayNext(0);
  }

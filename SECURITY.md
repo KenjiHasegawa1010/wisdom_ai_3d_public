@@ -5,7 +5,7 @@
 
 Keep .env, logs and conversation DB private. UI localization is local; selected cloud AI and optional web search send data externally. Direct Groq sends conversation content to Groq.
 
-Avatar preferences remain in the browser. Microphone input is explicitly initiated; browser recognition may send audio to its external service. Transcripts stay in the draft and read-aloud uses local voices.
+Avatar preferences remain in the browser. Microphone input is explicitly initiated; browser recognition may send audio to its external service. Manual dictation requires review before sending. Where supported, an explicitly enabled voice conversation automatically submits finalized turns. Read-aloud uses local voices only.
 
 My Knowledge uses a separate unencrypted local database per OS user and edition. Chat retrieval is OFF initially and resets on provider change. Enabling it sends relevant excerpts to the selected model. Deletion cannot retract cloud submissions or erase previous replies. Do not publish private notes.
 <!-- wisdom-ai-current-docs:end -->

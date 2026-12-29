@@ -1,4 +1,4 @@
-# Wisdom AI
+# Wisdom AI 3D Public
 
 A local-first AI conversation app for thinking through questions about work and life. Explore perspectives from philosophy, ethics, and the human sciences, check references, and consider a practical next step.
 
@@ -10,25 +10,41 @@ A local-first AI conversation app for thinking through questions about work and 
 <!-- wisdom-ai-current-docs:start -->
 ## Current installed features
 
-Documentation refresh: 2026-12-28
+Documentation refresh: 2026-12-29
 
-- **Edition:** Wisdom AI Public 3D (public edition / 3D dialogue and classic chat).
+- **Edition:** Wisdom AI 3D Public (public edition / 3D dialogue and classic chat).
 - **Display language:** 13 languages; English initially, saved choice restored.
 - **Answer language:** Auto plus 13 languages, independent of display language.
 - **AI connections:** Ollama, OpenRouter, Groq, OpenAI, Anthropic, Google Gemini, Sakana AI. Groq is a direct API connection.
 - **Local addresses:** http://127.0.0.1:3001 / API http://127.0.0.1:8001
 - **Knowledge:** 150 reference records across 19 domains. Existing bilingual material and conversations remain unchanged.
 - **3D:** Reflection garden, quiet study and moonlit garden; customizable avatar names/appearance and camera. Shares conversation and model settings with classic chat.
-- **Live dialogue:** Selectable answer style, explicit microphone input, reviewable draft, optional local-device read-aloud.
 - **Viewport layout:** Scene, input and send controls stay in view; long answers scroll inside the transcript.
 - **Starter topics:** Six enlarged cards fill the question draft.
 - **My Knowledge:** Add/search/edit/delete original notes or UTF-8 TXT/Markdown in any language. Separate local storage; explicitly opt into chat retrieval.
 - **Answer style:** Detailed (left) / Dialogue (right). Initial selection: Detailed. Wider buttons emphasize the selected style. Answer style is independent of Standard/Deep Thinking.
 - **Settings:** Additional spacing between tone and My Knowledge controls.
+- **Voice input:** Review and edit transcribed text before manual sending; read aloud using supported local voices.
+- **Voice conversation:** Explicit opt-in, finalized-turn auto-submit, concise replies, read-aloud and resumed listening.
+- **Thinking pause:** About 2 seconds. Failed or unconfirmed recognition remains an editable draft.
+- **Spoken language:** Defaults to the interface language, independently of answer language.
+- Explicit spoken-language choices persist in the browser.
+- Japanese appears last in all three language menus.
+- Arabic options use RTL direction.
+- **Voice UI:** Above the 3D workspace and immediately above the Classic Chat composer.
+- Room heading and description sit inline.
+- Six starter cards align with the scene top on wide screens.
+- **Avatars:** State-driven conversational gestures and nods; not phoneme-level lip sync.
+
+This section reflects feature-by-feature source inspection for this edition. Undetected features require runtime confirmation. Earlier notes are retained as reference/history.
 
 [Current usage guide](docs/current-usage.md)
 
 [My Knowledge guide](docs/personal-knowledge.md)
+
+[Voice controls guide](docs/live-dialogue.md)
+
+Public 3D: [GitHub](https://github.com/KenjiHasegawa1010/wisdom_ai_3d_public). [Wisdom AI Classic](https://github.com/KenjiHasegawa1010/wisdom_ai) remains separate. Local updates are not necessarily published to GitHub yet.
 <!-- wisdom-ai-current-docs:end -->
 
 ## What you can do
@@ -125,3 +141,11 @@ Add and manage your own notes in any language, and optionally use them in conver
 <!-- WISDOM_PUBLIC_3D_REPOSITORY -->
 ## Wisdom AI 3D public edition
 This is the public 3D edition (`wisdom_ai_3d_public`). See [Wisdom AI Classic](https://github.com/KenjiHasegawa1010/wisdom_ai) for the classic edition. Cloud API keys are configured by each user; never publish personal Knowledge, conversation databases or API keys.
+
+### Natural voice conversation in 3D dialogue and Classic Chat
+
+Choose a spoken language independently, then start a voice conversation with explicit consent. The mentor collects speech with about 2 seconds of waiting, responds in concise dialogue and reads the answer using local voices; the next turn opens after playback. Stop at any time with End voice conversation or Esc. See [live dialogue and privacy](docs/live-dialogue.md). The classic chat and manual dictation remain available.
+
+The 3D edition places voice conversation controls at the top of **3D dialogue** and directly above the text composer in **Classic Chat**. Switching views ends the active voice session; start again explicitly in the new view. [Voice guide](docs/live-dialogue.md).
+
+In 3D dialogue, both avatars gesture, nod and respond to the conversation state, during typed and spoken interaction (procedural animation, not exact lip sync).

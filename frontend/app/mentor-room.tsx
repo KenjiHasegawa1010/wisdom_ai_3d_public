@@ -32,24 +32,38 @@ export function MentorRoom({lang,prefs,onChange,busy,lastSpeaker,lastText,onQues
  const drag=useRef<{x:number;angle:number;id:number}|null>(null);
  const world=useMemo(()=>makeWorld(prefs),[prefs]);
  const mentor=prefs.mentorName||tr("メンター","Mentor"),user=prefs.userName||tr("あなた","You");
+ const previousMotion=useRef<MotionPhase>("idle");
  const motion:MotionPhase=voicePhase==="listening"?"listening":voicePhase==="speaking"?"speaking":busy?(lastText.trim()?"responding":"thinking"):"idle";
  const focused=motion==="listening"?"user":motion==="speaking"||busy?"mentor":lastSpeaker==="assistant"?"mentor":lastSpeaker==="user"?"user":null;
  useEffect(()=>{
   const el=canvas.current;if(!el)return;
   const ctx=el.getContext("2d");if(!ctx)return;
   const reduced=window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const oldMotion=previousMotion.current;previousMotion.current=motion;
+  const finishText=motion==="idle"&&(oldMotion==="responding"||oldMotion==="thinking")&&lastSpeaker==="assistant"&&!!lastText.trim();
+  const started=performance.now();
   const draw=()=>{
+   if(document.visibilityState!=="visible")return;
    const rect=el.getBoundingClientRect(),w=rect.width,h=rect.height;if(w<2||h<2)return;
    const ratio=Math.min(window.devicePixelRatio||1,2);
    const width=Math.round(w*ratio),height=Math.round(h*ratio);
    if(el.width!==width||el.height!==height){el.width=width;el.height=height;}
-   ctx.setTransform(ratio,0,0,ratio,0,0);const cam=camera(w,h,angle);if(zoom){cam.scale*=1.37;cam.cy=h*.59;}paintRoom(ctx,reduced?world:animateWorld(world,prefs,motion,performance.now()/1000),cam,w,h);
+   ctx.setTransform(ratio,0,0,ratio,0,0);const cam=camera(w,h,angle);if(zoom){cam.scale*=1.37;cam.cy=h*.59;}const elapsed=(performance.now()-started)/1000;
+   // A short finishing gesture keeps quick text replies from snapping immediately to idle.
+   const visualMotion=finishText&&elapsed<1.25?"responding":motion;
+   paintRoom(ctx,reduced?world:animateWorld(world,prefs,visualMotion,elapsed),cam,w,h);
    for(const [who,ref] of [["user",userLabel],["mentor",mentorLabel]] as const){
     const point=project(avatarAnchor(who),cam);if(ref.current){ref.current.style.left=Math.max(13,Math.min(87,point.x/w*100))+"%";ref.current.style.top=Math.max(9,Math.min(88,point.y/h*100))+"%";}
    }
   };
-  draw();const timer=motion!=="idle"&&!reduced?window.setInterval(draw,83):undefined;const observer=typeof ResizeObserver==="undefined"?null:new ResizeObserver(draw);observer?.observe(el);
+  draw();let timer:number|undefined;
+  if((motion!=="idle"||finishText)&&!reduced)timer=window.setInterval(()=>{
+   draw();if(finishText&&performance.now()-started>=1250&&timer!==undefined){window.clearInterval(timer);timer=undefined;}
+  },83);
+  const observer=typeof ResizeObserver==="undefined"?null:new ResizeObserver(draw);observer?.observe(el);
   window.addEventListener("resize",draw);return ()=>{if(timer!==undefined)window.clearInterval(timer);observer?.disconnect();window.removeEventListener("resize",draw);};
+ // Keep time continuous during streamed text rather than restarting each token.
+ // eslint-disable-next-line react-hooks/exhaustive-deps
  },[angle,world,zoom,prefs,motion]);
  function adjust(who:"mentor"|"user",key:keyof AvatarLook,val:string){
   onChange({...prefs,[who]:{...prefs[who],[key]:val}});

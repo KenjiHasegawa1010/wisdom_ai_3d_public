@@ -10,6 +10,8 @@ Public edition: review actual files and rights before publication.
 Knowledge: 150 reference records across 19 domains
 
 Original API keys need not be copied into a public edition. Ollama-only use is supported; cloud users supply their own keys locally. Do not publish .env, real credentials or personal Knowledge databases.
+
+Treat December 29 updates as local changes unless independently confirmed on GitHub. Never mix original/private material or personal data into the public edition.
 <!-- wisdom-ai-current-docs:end -->
 
 ## Files and privacy

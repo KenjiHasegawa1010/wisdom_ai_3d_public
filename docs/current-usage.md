@@ -1,23 +1,37 @@
 <!-- wisdom-ai-current-docs:start -->
 # Wisdom AI current usage guide
 
-Documentation refresh: 2026-12-28 (detected installed functionality).
+Documentation refresh: 2026-12-29 (detected installed functionality).
 
-- **Edition:** Wisdom AI Public 3D (public edition / 3D dialogue and classic chat).
+- **Edition:** Wisdom AI 3D Public (public edition / 3D dialogue and classic chat).
 - **Display language:** 13 languages; English initially, saved choice restored.
 - **Answer language:** Auto plus 13 languages, independent of display language.
 - **AI connections:** Ollama, OpenRouter, Groq, OpenAI, Anthropic, Google Gemini, Sakana AI. Groq is a direct API connection.
 - **Local addresses:** http://127.0.0.1:3001 / API http://127.0.0.1:8001
 - **Knowledge:** 150 reference records across 19 domains. Existing bilingual material and conversations remain unchanged.
 - **3D:** Reflection garden, quiet study and moonlit garden; customizable avatar names/appearance and camera. Shares conversation and model settings with classic chat.
-- **Live dialogue:** Selectable answer style, explicit microphone input, reviewable draft, optional local-device read-aloud.
 - **Viewport layout:** Scene, input and send controls stay in view; long answers scroll inside the transcript.
 - **Starter topics:** Six enlarged cards fill the question draft.
 - **My Knowledge:** Add/search/edit/delete original notes or UTF-8 TXT/Markdown in any language. Separate local storage; explicitly opt into chat retrieval.
 - **Answer style:** Detailed (left) / Dialogue (right). Initial selection: Detailed. Wider buttons emphasize the selected style. Answer style is independent of Standard/Deep Thinking.
 - **Settings:** Additional spacing between tone and My Knowledge controls.
+- **Voice input:** Review and edit transcribed text before manual sending; read aloud using supported local voices.
+- **Voice conversation:** Explicit opt-in, finalized-turn auto-submit, concise replies, read-aloud and resumed listening.
+- **Thinking pause:** About 2 seconds. Failed or unconfirmed recognition remains an editable draft.
+- **Spoken language:** Defaults to the interface language, independently of answer language.
+- Explicit spoken-language choices persist in the browser.
+- Japanese appears last in all three language menus.
+- Arabic options use RTL direction.
+- **Voice UI:** Above the 3D workspace and immediately above the Classic Chat composer.
+- Room heading and description sit inline.
+- Six starter cards align with the scene top on wide screens.
+- **Avatars:** State-driven conversational gestures and nods; not phoneme-level lip sync.
+
+This section reflects feature-by-feature source inspection for this edition. Undetected features require runtime confirmation. Earlier notes are retained as reference/history.
 
 ## Start or switch editions on Windows
+Folder: wisdom_ai_3d_public. Desktop icon: Wisdom AI 3D Public.
+
 Install Python 3.12 or later, Node.js 24 and Ollama if using local models. Open PowerShell in this edition's folder:
 
     powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Start-WisdomAI.ps1
@@ -33,9 +47,9 @@ To create its own desktop shortcut, run the separately supplied Create_WisdomAI_
 For cloud AI use, keep the existing .env; copy .env.example only if .env does not exist. Never put real keys into README, chat or GitHub. Restart and check connections after configuration changes. Standard normally makes one generation call; Deep Thinking additionally requests an analysis. Speed, cost, quotas and quality vary by model and use. Opt-in web search sends up to the first 300 characters of a question to OpenAlex and Wikipedia; avoid confidential data.
 
 ## Languages and Knowledge
-The display language menu offers English, Japanese, Spanish, French, German, Simplified Chinese, Portuguese, Arabic, Korean, Vietnamese, Indonesian, Thai and Traditional Chinese. English is the initial default; a saved preference is restored. Bundled draft UI dictionaries require no translation API. Added languages have machine-based translations with adjusted core terminology; some untranslated UI can remain in English.
+The display language menu offers English, Spanish, French, German, Simplified Chinese, Portuguese, Arabic, Korean, Vietnamese, Indonesian, Thai, Traditional Chinese and Japanese. English is the initial default; a saved preference is restored. Bundled draft UI dictionaries require no translation API. Added languages have machine-based translations with adjusted core terminology; some untranslated UI can remain in English.
 
-The independent answer-language menu offers Auto or 13 languages. Auto asks the model to follow the question's language; actual output depends on the LLM.
+The independent answer-language menu offers Auto or 13 languages. Auto asks the model to follow the typed question's language; during voice conversation it follows voice settings. Actual output depends on the LLM.
 
 Existing Knowledge and conversation text stay unchanged; the reference library remains bilingual. UI language selection does not translate original records. Web retrieval remains primarily English/Japanese under the existing search implementation.
 
@@ -61,7 +75,44 @@ Viewport-aware layout keeps the scene and composer visible, with long replies sc
 The six enlarged starter cards populate the question draft; sending remains explicit.
 Detailed (left) / Dialogue (right). Initial selection: Detailed. Wider buttons emphasize the selected style. Answer style is independent of Standard/Deep Thinking.
 
-Explicit microphone input creates a draft for review. Browser recognition may transmit audio to an online service; read-aloud uses local voices only with optional auto-read and stop. Voice/language availability depends on browser and OS voice packs. The avatars animate based on dialogue state, not phoneme-level lip sync or full-duplex calls.
+Manual microphone input creates a draft for review. See the current voice guide for the detected automatic conversation and playback features. See the [voice dialogue guide](live-dialogue.md) for controls, privacy and recovery.
+
+## Voice controls
+
+
+
+Use Speak to dictate a draft; review it before sending. Listen to reply plays an available local voice.
+
+Choose Spoken language before starting. It defaults to the interface, independently of answer language.
+
+Explicitly start voice conversation to submit finalized speech to the selected AI and listen again after playback. End the session or press Esc to stop; hiding the tab stops listening.
+
+Wait approximately 2 seconds of silence or unchanged transcription. Finish speaking can finalize sooner. Early recognizer termination may reopen listening within the same turn; unconfirmed text remains a draft.
+
+- **Voice input:** Review and edit transcribed text before manual sending; read aloud using supported local voices.
+
+- **Voice conversation:** Explicit opt-in, finalized-turn auto-submit, concise replies, read-aloud and resumed listening.
+
+- **Thinking pause:** About 2 seconds. Failed or unconfirmed recognition remains an editable draft.
+
+- **Spoken language:** Defaults to the interface language, independently of answer language.
+
+- Explicit spoken-language choices persist in the browser.
+
+- Japanese appears last in all three language menus.
+
+- Arabic options use RTL direction.
+
+- **Voice UI:** Above the 3D workspace and immediately above the Classic Chat composer.
+
+- Room heading and description sit inline.
+
+- Six starter cards align with the scene top on wide screens.
+
+- **Avatars:** State-driven conversational gestures and nods; not phoneme-level lip sync.
+
+
+Check browser microphone permissions, input device, spoken language, output device and OS voice packs. Browser speech recognition may send audio to an external service. Avoid confidential material.
 
 ## Privacy and safe use
 The local conversation DB is unencrypted. There is no authentication or enforced spending cap. Keep the app on localhost. Cloud services receive sent conversation content; check sources and seek qualified advice for medical, legal or financial decisions. Never publish .env, conversation databases, logs or private Knowledge.
@@ -82,4 +133,14 @@ Use synthetic responses in tests; do not use actual provider keys.
     node --test tests/mentor_world.test.mjs tests/voice_dialogue.test.mjs
 
 Optional Chromium integration: set WISDOM_TEST_URL / WISDOM_API_PORT for this edition and run python tests/mentor_room_browser.py from frontend. It uses a simulated backend.
+
+Additional synthetic browser tests (run from frontend; no physical mic, audio or real LLM API):
+
+    $env:WISDOM_TEST_URL='http://127.0.0.1:3001'
+    $env:WISDOM_API_PORT='8001'
+    py -3 tests/mentor_room_browser.py
+    py -3 tests/natural_voice_modes_browser.py
+    py -3 tests/avatar_dialogue_browser.py
+    py -3 tests/spoken_language_independence_browser.py
+    py -3 tests/patient_voice_browser.py
 <!-- wisdom-ai-current-docs:end -->

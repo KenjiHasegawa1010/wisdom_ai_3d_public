@@ -16,6 +16,16 @@
     node --test tests/mentor_world.test.mjs tests/voice_dialogue.test.mjs
 
 任意のPlaywright検証は、WISDOM_TEST_URL / WISDOM_API_PORT に対象版の値を設定し、frontendから python tests/mentor_room_browser.py を実行します。合成応答で検証します。
+
+追加の合成ブラウザー検証（frontendから実行、実マイク・音声・実LLM APIは不要）：
+
+    $env:WISDOM_TEST_URL='http://127.0.0.1:3001'
+    $env:WISDOM_API_PORT='8001'
+    py -3 tests/mentor_room_browser.py
+    py -3 tests/natural_voice_modes_browser.py
+    py -3 tests/avatar_dialogue_browser.py
+    py -3 tests/spoken_language_independence_browser.py
+    py -3 tests/patient_voice_browser.py
 <!-- wisdom-ai-current-docs:end -->
 
 テストには模擬 AI 応答を使い、README の検証を実行してください。キー、DB、ログは含めないでください。資料を追加するときは原典、出典 URL、版、権利確認の根拠を記録し、独自の説明を書いてください。
